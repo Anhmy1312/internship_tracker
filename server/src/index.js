@@ -1,4 +1,7 @@
-const { app } = require("./app")
+const { query } = require("./db");
+const { createApp } = require("./app")
+
+const app = createApp({ query });
 
 const PORT = Number(process.env.PORT) || 3000;
 

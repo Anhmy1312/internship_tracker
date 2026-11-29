@@ -1,6 +1,6 @@
 const express = require("express");
 const cors = require("cors");
-const { query } = require("./db");
+
 const { applicationSchema,
     applicationPatchSchema,
     registerSchema,
@@ -34,289 +34,293 @@ const COLUMNS = {
     notes: "notes",
 };
 
-const app = express();
+function createApp({ query }) {
+    const app = express();
 
-app.disable("x-powered-by");
-app.use(cors({ origin: allowedOrigins }));
-app.use(express.json());
+    app.disable("x-powered-by");
+    app.use(cors({ origin: allowedOrigins }));
+    app.use(express.json());
 
 
-function toApi(row) {
-    return {
-        id: row.id,
-        company: row.company,
-        role: row.role,
-        jdUrl: row.jd_url,
-        location: row.location,
-        remote: row.remote,
-        deadline: row.deadline ?? "",
-        status: row.status,
-        notes: row.notes,
-    };
-}
-
-function toUser(row) {
-    return {
-        id: row.id,
-        email: row.email,
-        name: row.name,
-    };
-}
-
-app.get("/health", (_req, res) => {
-    res.set("Cache-control", "no-store");
-    res.json({
-        status: "ok",
-        uptime: Math.round(process.uptime()),
-        version: API_VERSION,
-    });
-});
-
-app.post("/auth/register", async (req, res) => {
-    const result = registerSchema.safeParse(req.body);
-
-    if (!result.success) {
-        return res.status(400).json({
-            error: "Invalid input",
-            details: result.error.issues.map((issues) => ({
-                path: issues.path,
-                message: issues.message,
-            })),
-        });
+    function toApi(row) {
+        return {
+            id: row.id,
+            company: row.company,
+            role: row.role,
+            jdUrl: row.jd_url,
+            location: row.location,
+            remote: row.remote,
+            deadline: row.deadline ?? "",
+            status: row.status,
+            notes: row.notes,
+        };
     }
 
-    const email = result.data.email.trim().toLowerCase();
-    const name = result.data.name.trim();
-    const passwordHash = await hashPassword(result.data.password);
+    function toUser(row) {
+        return {
+            id: row.id,
+            email: row.email,
+            name: row.name,
+        };
+    }
 
-    const { rows } = await query(
-        `INSERT INTO users (email, password_hash, name)
+    app.get("/health", (_req, res) => {
+        res.set("Cache-control", "no-store");
+        res.json({
+            status: "ok",
+            uptime: Math.round(process.uptime()),
+            version: API_VERSION,
+        });
+    });
+
+    app.post("/auth/register", async (req, res) => {
+        const result = registerSchema.safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
+
+        const email = result.data.email.trim().toLowerCase();
+        const name = result.data.name.trim();
+        const passwordHash = await hashPassword(result.data.password);
+
+        const { rows } = await query(
+            `INSERT INTO users (email, password_hash, name)
         VALUES ($1, $2, $3)
         ON CONFLICT (email) DO NOTHING
         RETURNING id, email, name`,
-        [email, passwordHash, name],
-    );
+            [email, passwordHash, name],
+        );
 
-    if (rows.length === 0) {
-        return res.status(409).json({ error: "Email already registered" });
-    }
+        if (rows.length === 0) {
+            return res.status(409).json({ error: "Email already registered" });
+        }
 
-    const user = toUser(rows[0]);
-    return res.status(201).json({ token: signToken(user.id), user });
-});
+        const user = toUser(rows[0]);
+        return res.status(201).json({ token: signToken(user.id), user });
+    });
 
-app.post("/auth/login", async (req, res) => {
-    const result = loginSchema.safeParse(req.body);
+    app.post("/auth/login", async (req, res) => {
+        const result = loginSchema.safeParse(req.body);
 
-    if (!result.success) {
-        return res.status(400).json({
-            error: "Invalid input",
-            details: result.error.issues.map((issues) => ({
-                path: issues.path,
-                message: issues.message,
-            })),
-        });
-    }
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
 
-    const email = result.data.email.trim().toLowerCase();
-    const { rows } = await query(
-        `SELECT id, email, name, password_hash
+        const email = result.data.email.trim().toLowerCase();
+        const { rows } = await query(
+            `SELECT id, email, name, password_hash
         FROM users
         WHERE email = $1`,
-        [email],
-    );
+            [email],
+        );
 
-    const row = rows[0];
-    const passwordOk = await verifyPassword(
-        result.data.password,
-        row ? row.password_hash : DUMMY_HASH,
-    );
+        const row = rows[0];
+        const passwordOk = await verifyPassword(
+            result.data.password,
+            row ? row.password_hash : DUMMY_HASH,
+        );
 
-    if (!row || !passwordOk) {
-        return res.status(401).json({ error: "Invalid credentials" });
-    }
+        if (!row || !passwordOk) {
+            return res.status(401).json({ error: "Invalid credentials" });
+        }
 
-    const user = toUser(row);
-    return res.status(200).json({ token: signToken(user.id), user });
-});
+        const user = toUser(row);
+        return res.status(200).json({ token: signToken(user.id), user });
+    });
 
-app.get("/auth/me", requireAuth, async (req, res) => {
-    const { rows } = await query(
-        `SELECT id, email, name
+    app.get("/auth/me", requireAuth, async (req, res) => {
+        const { rows } = await query(
+            `SELECT id, email, name
         FROM users 
         WHERE id = $1`,
-        [req.user.id],
-    );
+            [req.user.id],
+        );
 
-    if (rows.length === 0) {
-        return res.status(401).json({ error: "Unauthorized" });
-    }
+        if (rows.length === 0) {
+            return res.status(401).json({ error: "Unauthorized" });
+        }
 
-    return res.json({ user: toUser(rows[0]) });
-});
+        return res.json({ user: toUser(rows[0]) });
+    });
 
-app.use("/applications", requireAuth);
+    app.use("/applications", requireAuth);
 
-app.get("/applications", async (req, res) => {
-    const { rows } = await query(
-        `SELECT id, company, role, jd_url, location, remote,
+    app.get("/applications", async (req, res) => {
+        const { rows } = await query(
+            `SELECT id, company, role, jd_url, location, remote,
             deadline::text AS deadline, status, notes
         FROM applications
         WHERE user_id = $1
         ORDER BY deadline ASC NULLS LAST, created_at DESC`,
-        [req.user.id],
-    );
-    res.json(rows.map(toApi));
-});
+            [req.user.id],
+        );
+        res.json(rows.map(toApi));
+    });
 
-app.get("/applications/:id", async (req, res) => {
-    const id = parseId(req.params.id);
+    app.get("/applications/:id", async (req, res) => {
+        const id = parseId(req.params.id);
 
-    if (id === null) {
-        return res.status(400).json({ error: "Invalid id" });
-    }
+        if (id === null) {
+            return res.status(400).json({ error: "Invalid id" });
+        }
 
-    const { rows } = await query(
-        `SELECT id, company, role, jd_url, location, remote,
+        const { rows } = await query(
+            `SELECT id, company, role, jd_url, location, remote,
             deadline::text AS deadline, status, notes
         FROM applications
         WHERE id = $1 AND user_id = $2`,
-        [id, req.user.id],
-    );
+            [id, req.user.id],
+        );
 
-    if (rows.length === 0) {
-        return res.status(404).json({ error: "Application not found" });
-    }
+        if (rows.length === 0) {
+            return res.status(404).json({ error: "Application not found" });
+        }
 
-    return res.json(toApi(rows[0]));
-});
+        return res.json(toApi(rows[0]));
+    });
 
-app.post("/applications", async (req, res) => {
-    const result = applicationSchema.safeParse(req.body);
-    if (!result.success) {
-        return res.status(400).json({
-            error: "Invalid input",
-            details: result.error.issues.map((issues) => ({
-                path: issues.path,
-                message: issues.message,
-            })),
-        });
-    }
+    app.post("/applications", async (req, res) => {
+        const result = applicationSchema.safeParse(req.body);
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
 
-    const data = result.data;
-    const deadline = data.deadline === "" ? null : data.deadline;
+        const data = result.data;
+        const deadline = data.deadline === "" ? null : data.deadline;
 
-    const { rows } = await query(
-        `INSERT INTO applications
+        const { rows } = await query(
+            `INSERT INTO applications
             (user_id, company, role, jd_url, location, remote, deadline, status, notes)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING id, company, role, jd_url, location, remote,
                 deadline::text AS deadline, status, notes`,
-        [
-            req.user.id,
-            data.company,
-            data.role,
-            data.jdUrl,
-            data.location,
-            data.remote,
-            deadline,
-            data.status,
-            data.notes,
-        ],
-    );
-    return res.status(201).json(toApi(rows[0]));
-});
+            [
+                req.user.id,
+                data.company,
+                data.role,
+                data.jdUrl,
+                data.location,
+                data.remote,
+                deadline,
+                data.status,
+                data.notes,
+            ],
+        );
+        return res.status(201).json(toApi(rows[0]));
+    });
 
-app.patch("/applications/:id", async (req, res) => {
-    const id = parseId(req.params.id);
+    app.patch("/applications/:id", async (req, res) => {
+        const id = parseId(req.params.id);
 
-    if (id === null) {
-        return res.status(400).json({ error: "Invalid id" });
-    }
+        if (id === null) {
+            return res.status(400).json({ error: "Invalid id" });
+        }
 
-    if (Object.keys(req.body ?? {}).length === 0) {
-        return res.status(400).json({ error: "No field to update" });
-    }
+        if (Object.keys(req.body ?? {}).length === 0) {
+            return res.status(400).json({ error: "No field to update" });
+        }
 
-    const result = applicationPatchSchema.safeParse(req.body);
+        const result = applicationPatchSchema.safeParse(req.body);
 
-    if (!result.success) {
-        return res.status(400).json({
-            error: "Invalid input",
-            details: result.error.issues.map((issues) => ({
-                path: issues.path,
-                message: issues.message,
-            })),
-        });
-    }
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
 
-    const sets = [];
-    const values = [];
+        const sets = [];
+        const values = [];
 
-    for (const [field, value] of Object.entries(result.data)) {
-        const normalized = field === "deadline" && value === "" ? null : value;
-        values.push(normalized);
-        sets.push(`${COLUMNS[field]} = $${values.length}`);
-    }
+        for (const [field, value] of Object.entries(result.data)) {
+            const normalized = field === "deadline" && value === "" ? null : value;
+            values.push(normalized);
+            sets.push(`${COLUMNS[field]} = $${values.length}`);
+        }
 
-    sets.push("updated_at = now()");
+        sets.push("updated_at = now()");
 
-    values.push(id);
-    const idParam = values.length;
+        values.push(id);
+        const idParam = values.length;
 
-    values.push(req.user.id);
-    const userParam = values.length;
+        values.push(req.user.id);
+        const userParam = values.length;
 
-    const { rows } = await query(
-        `UPDATE applications
+        const { rows } = await query(
+            `UPDATE applications
         SET ${sets.join(", ")}
         WHERE id = $${idParam} AND user_id = $${userParam}
         RETURNING id,  company, role, jd_url, location, remote,
                 deadline::text AS deadline, status, notes`,
-        values,
-    );
+            values,
+        );
 
-    if (rows.length === 0) {
-        return res.status(404).json({ error: "Application not found" });
-    }
+        if (rows.length === 0) {
+            return res.status(404).json({ error: "Application not found" });
+        }
 
-    return res.json(toApi(rows[0]));
-});
+        return res.json(toApi(rows[0]));
+    });
 
-app.delete("/applications/:id", async (req, res) => {
-    const id = parseId(req.params.id);
+    app.delete("/applications/:id", async (req, res) => {
+        const id = parseId(req.params.id);
 
-    if (id === null) {
-        return res.status(400).json({ error: "Invalid id" });
-    }
+        if (id === null) {
+            return res.status(400).json({ error: "Invalid id" });
+        }
 
-    const { rows } = await query(
-        `DELETE FROM applications
+        const { rows } = await query(
+            `DELETE FROM applications
         WHERE id = $1 AND user_id = $2
         RETURNING id`,
-        [id, req.user.id],
-    );
+            [id, req.user.id],
+        );
 
-    if (rows.length === 0) {
-        return res.status(404).json({ error: "Application not found" });
-    }
+        if (rows.length === 0) {
+            return res.status(404).json({ error: "Application not found" });
+        }
 
-    return res.status(204).end()
-});
-
-
-app.use((req, res) => {
-    res.status(404).json({ error: "Not found" });
-});
-
-app.use((error, _req, res, _next) => {
-    if (error.type === "entity.parse.failed") {
-        return res.status(400).json({ error: "Invalid JSON body" });
-    }
-
-    console.error(error);
-    return res.status(500).json({ error: "Internal server error" });
-});
+        return res.status(204).end()
+    });
 
 
-module.exports = { app };
+    app.use((req, res) => {
+        res.status(404).json({ error: "Not found" });
+    });
+
+    app.use((error, _req, res, _next) => {
+        if (error.type === "entity.parse.failed") {
+            return res.status(400).json({ error: "Invalid JSON body" });
+        }
+
+        console.error(error);
+        return res.status(500).json({ error: "Internal server error" });
+    });
+
+    return app;
+}
+
+
+module.exports = { createApp };
