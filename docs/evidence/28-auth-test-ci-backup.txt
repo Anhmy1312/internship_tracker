@@ -1,0 +1,29 @@
+# Auth + test + CI + backup — 30/11/2026
+
+## Test
+- server npm test: 30 pass / 0 fail
+- client lint: PASS
+- client build: PASS
+
+## CI
+- Workflow: CI
+- Run URL: https://github.com/Anhmy1312/internship_tracker/actions/runs/46373319703
+- Server job: PASS
+- Client job: PASS
+
+## Backup
+- File: internship-tracker-20261130T083612Z.dump
+- Size: 7.6K
+- sha256: 8dbe41779edf4b66462c0f0b96ec0ecd2208091f94129bc75eb11ae4cf6f9fd6
+- checksum verify: OK
+- pg_restore --list: OK, 19 TOC entries
+- Retention: 14 days
+
+## Restore drill
+- Target: Neon branch restore-drill / neondb
+- Users trước / sau: 1 / 1
+- Applications trước / sau: 3 / 3
+- /health sau restore: {"status":"ok","uptime":2,"version":"0.1.0"}
+- Thời gian: 2026-11-30 08:36 UTC (backup) / 2026-11-30 (restore drill)
+- Kết quả: PASS
+- Cleanup: đã xoá branch restore-drill

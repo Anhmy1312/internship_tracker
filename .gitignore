@@ -8,3 +8,6 @@
 *.key
 *.p12
 *.pfx
+
+# Backup dump - khong commit
+server/backups/
