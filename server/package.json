@@ -4,7 +4,7 @@
   "private": true,
   "description": "Express API for the Internship Application Tracker.",
   "scripts": {
-    "test": "node --test test/health.test.js test/pglite-smoke.test.js test/auth.test.js",
+    "test": "node --test test/health.test.js test/pglite-smoke.test.js test/auth.test.js test/applications.test.js",
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "db:check": "node scripts/check-db.js",
