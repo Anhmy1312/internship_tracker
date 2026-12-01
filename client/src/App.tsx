@@ -1,6 +1,7 @@
 import { ApplicationForm } from "./components/ApplicationForm";
 import { ApplicationList } from "./components/ApplicationList";
 import { Filters } from "./components/Filters";
+import { Pagination } from "./components/Pagination";
 import { useEffect, useState } from "react";
 import {
     createApplication,
@@ -22,6 +23,8 @@ import { ApiError } from "./api/client";
 import { clearToken, getToken } from "./auth/token";
 import type { User } from "./types";
 
+const PAGE_SIZE = 5;
+
 function App() {
     const [user, setUser] = useState<User | null>(null);
     const [checkingAuth, setCheckingAuth] = useState<boolean>(() => Boolean(getToken()));
@@ -30,6 +33,8 @@ function App() {
     const [error, setError] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
     const [sortBy, setSortBy] = useState<SortOption>("deadline");
+
+    const [page, setPage] = useState(1);
 
     useEffect(() => {
         if (!getToken()) {
@@ -82,6 +87,31 @@ function App() {
         setUser(null);
         setApplications([]);
     }
+
+    function handleStatusFilter(next: StatusFilter) {
+        setStatusFilter(next);
+        setPage(1);
+    }
+
+    function handleSortChange(next: SortOption) {
+        setSortBy(next);
+        setPage(1);
+    }
+
+    const visible = applications
+        .filter(
+            (application) =>
+                statusFilter === "all" || application.status === statusFilter,
+        )
+        .sort((a, b) => {
+            if (sortBy === "company") return a.company.localeCompare(b.company);
+            return a.deadline.localeCompare(b.deadline);
+        });
+
+    const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const pageItems = visible.slice(start, start + PAGE_SIZE);
 
     if (checkingAuth) {
         return <p className="loading">Checking session...</p>;
@@ -137,6 +167,13 @@ function App() {
             setApplications((previous) =>
                 previous.filter((item) => item.id !== application.id),
             );
+            setPage((current) => {
+                const nextTotalPages = Math.max(
+                    1,
+                    Math.ceil((visible.length - 1) / PAGE_SIZE),
+                );
+                return Math.min(current, nextTotalPages);
+            });
             return true;
         } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
@@ -147,16 +184,6 @@ function App() {
             return false;
         }
     }
-
-    const visible = applications
-        .filter(
-            (application) =>
-                statusFilter === "all" || application.status === statusFilter,
-        )
-        .sort((a, b) => {
-            if (sortBy === "company") return a.company.localeCompare(b.company);
-            return a.deadline.localeCompare(b.deadline);
-        });
 
     return (
         <>
@@ -176,8 +203,8 @@ function App() {
                     <Filters
                         status={statusFilter}
                         sortBy={sortBy}
-                        onStatusChange={setStatusFilter}
-                        onSortChange={setSortBy}
+                        onStatusChange={handleStatusFilter}
+                        onSortChange={handleSortChange}
                     />
 
 
@@ -198,9 +225,19 @@ function App() {
 
                     {!loading && (
                         <ApplicationList
-                            applications={visible}
+                            applications={pageItems}
                             onStatusChange={handleStatusChange}
                             onDelete={handleDelete}
+                        />
+                    )}
+
+                    {!loading && !error && visible.length > 0 && (
+                        <Pagination
+                            page={currentPage}
+                            totalPages={totalPages}
+                            totalItems={visible.length}
+                            pageSize={PAGE_SIZE}
+                            onPageChange={setPage}
                         />
                     )}
                 </section>
