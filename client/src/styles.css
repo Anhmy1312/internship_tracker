@@ -400,3 +400,63 @@ button:hover {
     color: var(--muted);
     font-size: 0.95rem;
 }
+
+.field {
+    display: grid;
+    gap: 6px;
+}
+
+.search-field {
+    flex: 1 1 240px;
+    min-width: 220px;
+}
+
+.search-input {
+    position: relative;
+}
+
+.search-input input {
+    padding-right: 38px;
+}
+
+.search-input input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.clear-search {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1;
+}
+
+.clear-search:hover {
+    background: var(--bg);
+    color: var(--ink);
+}
+
+.clear-all {
+    align-self: end;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--green);
+}
+
+.clear-all:hover {
+    background: var(--bg);
+}
+
+@media (max-width: 640px) {
+    .search-field {
+        flex-basis: 100%;
+    }
+}

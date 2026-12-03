@@ -33,8 +33,9 @@ function App() {
     const [error, setError] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
     const [sortBy, setSortBy] = useState<SortOption>("deadline");
-
     const [page, setPage] = useState(1);
+    const [search, setSearch] = useState("");
+
 
     useEffect(() => {
         if (!getToken()) {
@@ -98,10 +99,36 @@ function App() {
         setPage(1);
     }
 
+    function handleSearchChange(next: string) {
+        setSearch(next);
+        setPage(1);
+    }
+
+    function handleClearFilter() {
+        setSearch("");
+        setStatusFilter("all");
+        setSortBy("deadline");
+        setPage(1);
+    }
+
+    const query = search.trim().toLowerCase();
+
     const visible = applications
         .filter(
             (application) =>
                 statusFilter === "all" || application.status === statusFilter,
+        )
+        .filter(
+            (application) => {
+                if (!query) return true;
+
+                return [
+                    application.company,
+                    application.role,
+                    application.location,
+                    application.notes,
+                ].some((value) => value.toLowerCase().includes(query));
+            }
         )
         .sort((a, b) => {
             if (sortBy === "company") return a.company.localeCompare(b.company);
@@ -110,8 +137,14 @@ function App() {
 
     const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
     const currentPage = Math.min(page, totalPages);
-    const start = (currentPage - 1) * PAGE_SIZE;
-    const pageItems = visible.slice(start, start + PAGE_SIZE);
+    const start = (page - 1) * PAGE_SIZE; // The next page location displays the pages.
+    const pageItems = visible.slice(start, start + PAGE_SIZE); // Retrieve data for the current page
+
+    useEffect(() => {
+        if (page > totalPages) {
+            setPage(totalPages);
+        }
+    }, [page, totalPages]);
 
     if (checkingAuth) {
         return <p className="loading">Checking session...</p>;
@@ -168,10 +201,7 @@ function App() {
                 previous.filter((item) => item.id !== application.id),
             );
             setPage((current) => {
-                const nextTotalPages = Math.max(
-                    1,
-                    Math.ceil((visible.length - 1) / PAGE_SIZE),
-                );
+                const nextTotalPages = Math.max(1, Math.ceil((visible.length - 1) / PAGE_SIZE),);
                 return Math.min(current, nextTotalPages);
             });
             return true;
@@ -184,6 +214,7 @@ function App() {
             return false;
         }
     }
+
 
     return (
         <>
@@ -203,8 +234,11 @@ function App() {
                     <Filters
                         status={statusFilter}
                         sortBy={sortBy}
+                        search={search}
                         onStatusChange={handleStatusFilter}
                         onSortChange={handleSortChange}
+                        onSearchChange={handleSearchChange}
+                        onClear={handleClearFilter}
                     />
 
 
@@ -216,11 +250,25 @@ function App() {
                     )}
 
                     {!loading && !error && visible.length === 0 && (
-                        <p className="empty">
-                            {applications.length === 0
-                                ? "No applications yet. Add your first one."
-                                : "No applications match this filter."}
-                        </p>
+                        <div className="empty">
+
+                            <p>
+                                {applications.length === 0
+                                    ? "No applications yet. Add your first one."
+                                    : "No applications match your search or filters."}
+                            </p>
+
+                            {applications.length > 0 && (
+                                <button
+                                    type="button"
+                                    className="clear-all"
+                                    onClick={handleClearFilter}
+                                >
+                                    Clear search and filters
+                                </button>
+                            )}
+                        </div>
+
                     )}
 
                     {!loading && (
