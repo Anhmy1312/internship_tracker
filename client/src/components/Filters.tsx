@@ -21,7 +21,8 @@ export function Filters({
     onSearchChange,
     onClear,
 }: FiltersProps) {
-    const hasFillters = search.trim() !== "" || status !== "all" || sortBy !== "deadline";
+    const hasFilters =
+        search.trim() !== "" || status !== "all" || sortBy !== "deadline";
 
     return (
         <div className="toolbar">
@@ -47,7 +48,7 @@ export function Filters({
                                 onClick={() => onSearchChange("")}
                                 aria-label="Clear search"
                             >
-                                x
+                                ×
                             </button>
                         )}
                     </div>
@@ -83,7 +84,7 @@ export function Filters({
                     </select>
                 </label>
 
-                {hasFillters && (
+                {hasFilters && (
                     <button
                         type="button"
                         className="clear-all"
