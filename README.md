@@ -79,12 +79,28 @@ Do not commit `.env`, database dumps, tokens, or secrets.
 - `POST /auth/register`
 - `POST /auth/login`
 - `GET /auth/me`
-- `GET /applications`
+- `GET /applications?search=&status=&sort=&page=&pageSize=`
 - `POST /applications`
 - `PATCH /applications/:id`
 - `DELETE /applications/:id`
 
 Applications are scoped to the authenticated user.
+
+`GET /applications` supports server-side search, status filtering, sorting
+(`deadline`, `company`, `created`), and pagination. It returns an envelope:
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 5,
+  "total": 0,
+  "totalPages": 1
+}
+```
+
+`pageSize` is capped at 50. Search matches company, role, location, and notes
+without case sensitivity.
 
 ## Testing
 
@@ -101,6 +117,7 @@ The server test suite includes:
 - PGlite smoke test
 - Auth register/login/JWT tests
 - Application CRUD and user isolation tests
+- Application search, filter, sort, and pagination tests
 
 Run client checks:
 
