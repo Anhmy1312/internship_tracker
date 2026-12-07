@@ -31,6 +31,22 @@ export interface AuthResponse {
     user: User;
 }
 
+export interface ApplicationQuery {
+    search?: string;
+    status?: StatusFilter;
+    sort?: SortOption;
+    page?: number;
+    pageSize?: number;
+}
+
+export interface ApplicationPage {
+    items: Application[];
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+}
+
 export type NewApplication = Omit<Application, "id">;
 
 export type StatusFilter = ApplicationStatus | "all";

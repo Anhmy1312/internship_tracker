@@ -3,6 +3,7 @@ const cors = require("cors");
 
 const { applicationSchema,
     applicationPatchSchema,
+    applicationQuerySchema,
     registerSchema,
     loginSchema,
     parseId,
@@ -32,6 +33,12 @@ const COLUMNS = {
     deadline: "deadline",
     status: "status",
     notes: "notes",
+};
+
+const SORT_SQL = {
+    deadline: "deadline ASC NULLS LAST, created_at DESC, id DESC",
+    company: "company ASC, id ASC",
+    created: "created_at DESC, id DESC",
 };
 
 function createApp({ query }) {
@@ -159,15 +166,70 @@ function createApp({ query }) {
     app.use("/applications", requireAuth);
 
     app.get("/applications", async (req, res) => {
+        const result = applicationQuerySchema.safeParse(req.query);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
+
+        const { search, status, sort, page, pageSize } = result.data;
+        const conditions = ["user_id = $1"];
+        const values = [req.user.id];
+
+        if (search) {
+            values.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
+            const searchParam = values.length;
+
+            conditions.push(`(company ILIKE $${searchParam} ESCAPE '\\'
+                OR role ILIKE $${searchParam} ESCAPE '\\'
+                OR location ILIKE $${searchParam} ESCAPE '\\'
+                OR notes ILIKE $${searchParam} ESCAPE '\\')`);
+        }
+
+        if (status !== "all") {
+            values.push(status);
+            conditions.push(`status = $${values.length}`);
+        }
+
+        const where = conditions.join(" AND ");
+
+        const countResult = await query(
+            `SELECT COUNT(*)::int AS total FROM applications WHERE ${where}`,
+            values,
+        );
+
+        const total = countResult.rows[0].total;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const currentPage = Math.min(page, totalPages);
+        const offset = (currentPage - 1) * pageSize;
+
+        const listValues = [...values, pageSize, offset];
+        const limitParam = listValues.length - 1;
+        const offsetParam = listValues.length;
+
         const { rows } = await query(
             `SELECT id, company, role, jd_url, location, remote,
             deadline::text AS deadline, status, notes
-        FROM applications
-        WHERE user_id = $1
-        ORDER BY deadline ASC NULLS LAST, created_at DESC`,
-            [req.user.id],
+            FROM applications
+            WHERE ${where}
+            ORDER BY ${SORT_SQL[sort]}
+            LIMIT $${limitParam} OFFSET $${offsetParam}`,
+            listValues,
         );
-        res.json(rows.map(toApi));
+
+        return res.json({
+            items: rows.map(toApi),
+            page: currentPage,
+            pageSize,
+            total,
+            totalPages,
+        });
     });
 
     app.get("/applications/:id", async (req, res) => {

@@ -1,5 +1,7 @@
 const { z } = require("zod");
 
+const APPLICATION_STATUSES = ["wishlist", "applied", "interview", "offer", "rejected"];
+
 const applicationSchema = z.object({
     company: z.string().min(1).max(200),
     role: z.string().min(1).max(200),
@@ -7,7 +9,7 @@ const applicationSchema = z.object({
     location: z.string().max(200).default(""),
     remote: z.boolean().default(false),
     deadline: z.iso.date().or(z.literal("")).default(""),
-    status: z.enum(["wishlist", "applied", "interview", "offer", "rejected"]).default("wishlist"),
+    status: z.enum(APPLICATION_STATUSES).default("wishlist"),
     notes: z.string().max(2000).default(""),
 });
 
@@ -18,8 +20,16 @@ const applicationPatchSchema = z.object({
     location: z.string().max(200).optional(),
     remote: z.boolean().optional(),
     deadline: z.iso.date().or(z.literal("")).optional(),
-    status: z.enum(["wishlist", "applied", "interview", "offer", "rejected"]).optional(),
+    status: z.enum(APPLICATION_STATUSES).optional(),
     notes: z.string().max(2000).optional(),
+});
+
+const applicationQuerySchema = z.object({
+    search: z.string().trim().max(100).default(""),
+    status: z.enum(["all", ...APPLICATION_STATUSES]).default("all"),
+    sort: z.enum(["deadline", "company", "created"]).default("deadline"),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10),
 });
 
 const registerSchema = z.object({
@@ -42,6 +52,7 @@ function parseId(value) {
 module.exports = {
     applicationSchema,
     applicationPatchSchema,
+    applicationQuerySchema,
     registerSchema,
     loginSchema,
     parseId
