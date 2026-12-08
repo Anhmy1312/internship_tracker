@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const { createAuthLimiters } = require("./rate-limit");
 
 const { applicationSchema,
     applicationPatchSchema,
@@ -41,10 +42,17 @@ const SORT_SQL = {
     created: "created_at DESC, id DESC",
 };
 
-function createApp({ query }) {
+function createApp({ query, authLimits = {} }) {
     const app = express();
+    const authLimiters = createAuthLimiters(authLimits);
 
     app.disable("x-powered-by");
+
+    const trustProxyHops = Number(process.env.TRUST_PROXY);
+    if (Number.isSafeInteger(trustProxyHops) && trustProxyHops > 0) {
+        app.set("trust proxy", trustProxyHops);
+    }
+
     app.use(cors({ origin: allowedOrigins }));
     app.use(express.json());
 
@@ -80,7 +88,7 @@ function createApp({ query }) {
         });
     });
 
-    app.post("/auth/register", async (req, res) => {
+    app.post("/auth/register", authLimiters.register, async (req, res) => {
         const result = registerSchema.safeParse(req.body);
 
         if (!result.success) {
@@ -113,7 +121,7 @@ function createApp({ query }) {
         return res.status(201).json({ token: signToken(user.id), user });
     });
 
-    app.post("/auth/login", async (req, res) => {
+    app.post("/auth/login", authLimiters.login, async (req, res) => {
         const result = loginSchema.safeParse(req.body);
 
         if (!result.success) {
