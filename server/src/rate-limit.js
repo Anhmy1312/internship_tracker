@@ -1,4 +1,5 @@
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = require("express-rate-limit");
 
 const DEFAULT_AUTH_LIMITS = {
     login: {
@@ -10,6 +11,11 @@ const DEFAULT_AUTH_LIMITS = {
         windowMs: 60 * 60 * 1000,
         limit: 5,
     },
+};
+
+const DEFAULT_AI_LIMITS = {
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
 };
 
 function createLimiter({
@@ -45,4 +51,15 @@ function createAuthLimiters(overrides = {}) {
     };
 }
 
-module.exports = { createAuthLimiters };
+function createAiLimiter(overrides = {}) {
+    const config = { ...DEFAULT_AI_LIMITS, ...overrides };
+
+    return createLimiter({
+        ...config,
+        message: "Too many AI requests. Try again later.",
+        keyGenerator: (req) =>
+            req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip),
+    });
+}
+
+module.exports = { createAuthLimiters, createAiLimiter };

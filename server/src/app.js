@@ -1,6 +1,9 @@
 const express = require("express");
 const cors = require("cors");
-const { createAuthLimiters } = require("./rate-limit");
+const { createExtractor } = require("./ai/extract");
+const { AiError } = require("./ai/provider");
+
+const { createAuthLimiters, createAiLimiter } = require("./rate-limit");
 
 const { applicationSchema,
     applicationPatchSchema,
@@ -8,6 +11,7 @@ const { applicationSchema,
     registerSchema,
     loginSchema,
     parseId,
+    extractRequestSchema,
 } = require("./validation");
 
 const {
@@ -42,9 +46,10 @@ const SORT_SQL = {
     created: "created_at DESC, id DESC",
 };
 
-function createApp({ query, authLimits = {} }) {
+function createApp({ query, authLimits = {}, ai = createExtractor(), aiLimits = {}, }) {
     const app = express();
     const authLimiters = createAuthLimiters(authLimits);
+    const aiLimiter = createAiLimiter(aiLimits);
 
     app.disable("x-powered-by");
 
@@ -169,6 +174,49 @@ function createApp({ query, authLimits = {} }) {
         }
 
         return res.json({ user: toUser(rows[0]) });
+    });
+
+    app.post("/ai/extract", requireAuth, aiLimiter, async (req, res) => {
+        const result = extractRequestSchema.safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
+
+        try {
+            const data = await ai.extract(result.data.text);
+            return res.json(data);
+        } catch (error) {
+            if (error instanceof AiError) {
+                if (error.code === "AI_TIMEOUT") {
+                    return res.status(504).json({ error: "AI provider timed out" });
+                }
+
+                if (error.code === "AI_OUTPUT_INVALID") {
+                    return res.status(422).json({ error: "AI output could not be parse" });
+                }
+
+                if (error.code === "AI_DISABLED") {
+                    return res.status(503).json({ error: "AI is not enabled" });
+                }
+
+                if (error.code === "AI_NOT_CONFIGURED") {
+                    return res.status(503).json({ error: "AI is not configured" });
+                }
+
+                console.error(error);
+                return res.status(502).json({ error: "AI provider error" });
+            }
+
+            console.error(error);
+            return res.status(500).json({ error: "Internal server error" });
+        }
     });
 
     app.use("/applications", requireAuth);

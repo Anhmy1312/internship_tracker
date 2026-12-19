@@ -32,6 +32,10 @@ const applicationQuerySchema = z.object({
     pageSize: z.coerce.number().int().min(1).max(50).default(10),
 });
 
+const extractRequestSchema = z.object({
+    text: z.string().trim().min(50).max(8000),
+});
+
 const registerSchema = z.object({
     email: z.email(),
     password: z.string().min(8).max(72),
@@ -53,6 +57,7 @@ module.exports = {
     applicationSchema,
     applicationPatchSchema,
     applicationQuerySchema,
+    extractRequestSchema,
     registerSchema,
     loginSchema,
     parseId

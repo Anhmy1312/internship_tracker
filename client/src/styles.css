@@ -460,3 +460,11 @@ button:hover {
         flex-basis: 100%;
     }
 }
+
+.ai-extract {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px dashed #d0d0d0;
+}

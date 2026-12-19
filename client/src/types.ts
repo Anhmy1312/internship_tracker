@@ -47,6 +47,14 @@ export interface ApplicationPage {
     totalPages: number;
 }
 
+export interface ExtractedApplication {
+    company: string;
+    role: string;
+    location: string;
+    deadline: string;
+    skills: string[];
+}
+
 export type NewApplication = Omit<Application, "id">;
 
 export type StatusFilter = ApplicationStatus | "all";
