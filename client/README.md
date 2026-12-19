@@ -11,7 +11,7 @@ React + TypeScript frontend for the Internship Application Tracker.
 
 - Register and sign in with JWT; the session persists in `localStorage` under `it_token`
 - Add applications, update their status, and delete them through a REST API
-- Filter by status and sort by deadline or company
+- Search by company, role, location, or notes; filter by status; sort by deadline or company; clear all filters
 - Loading, error, and empty states
 - Accessible announcements for loading (`role="status"`) and errors (`role="alert"`)
 - Responsive layout that stacks cleanly on mobile

@@ -1,6 +1,7 @@
 import { ApplicationForm } from "./components/ApplicationForm";
 import { ApplicationList } from "./components/ApplicationList";
 import { Filters } from "./components/Filters";
+import { Pagination } from "./components/Pagination";
 import { useEffect, useState } from "react";
 import {
     createApplication,
@@ -22,6 +23,10 @@ import { ApiError } from "./api/client";
 import { clearToken, getToken } from "./auth/token";
 import type { User } from "./types";
 
+import { useDebouncedValue } from "./hooks/useDebouncedValue";
+
+const PAGE_SIZE = 5;
+
 function App() {
     const [user, setUser] = useState<User | null>(null);
     const [checkingAuth, setCheckingAuth] = useState<boolean>(() => Boolean(getToken()));
@@ -30,6 +35,12 @@ function App() {
     const [error, setError] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
     const [sortBy, setSortBy] = useState<SortOption>("deadline");
+    const [page, setPage] = useState(1);
+    const [search, setSearch] = useState("");
+    const [total, setTotal] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    const [refreshKey, setRefreshKey] = useState(0);
+    const debouncedSearch = useDebouncedValue(search, 300);
 
     useEffect(() => {
         if (!getToken()) {
@@ -45,43 +56,88 @@ function App() {
     useEffect(() => {
         if (!user) return;
 
-        let cancelled = false;
+        const controller = new AbortController();
 
         async function load() {
+            setLoading(true);
             try {
-                const data = await getApplications();
-                if (!cancelled) {
-                    setApplications(data);
-                    setError(null);
+                const data = await getApplications(
+                    {
+                        search: debouncedSearch.trim(),
+                        status: statusFilter,
+                        sort: sortBy,
+                        page,
+                        pageSize: PAGE_SIZE,
+                    },
+                    controller.signal,
+                );
+
+                setApplications(data.items);
+                setTotal(data.total);
+                setTotalPages(data.totalPages);
+                setError(null);
+
+                if (data.page !== page) {
+                    setPage(data.page);
                 }
             } catch (err) {
-                if (cancelled) return;
+                if (err instanceof DOMException && err.name === "AbortError") {
+                    return;
+                }
 
                 if (err instanceof ApiError && err.status === 401) {
                     clearToken();
                     setUser(null);
                     setApplications([]);
+                    setTotal(0);
                     return;
                 }
 
                 setError("Could not load applications.");
             } finally {
-                if (!cancelled) setLoading(false);
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
             }
         }
 
         load();
 
-        return () => {
-            cancelled = true;
-        };
-    }, [user]);
+        return () => controller.abort();
+    }, [user, debouncedSearch, statusFilter, sortBy, page, refreshKey]);
 
     function handleLogout() {
         clearToken();
         setUser(null);
         setApplications([]);
+        setTotal(0);
+        setTotalPages(1);
     }
+
+    function handleStatusFilter(next: StatusFilter) {
+        setStatusFilter(next);
+        setPage(1);
+    }
+
+    function handleSortChange(next: SortOption) {
+        setSortBy(next);
+        setPage(1);
+    }
+
+    function handleSearchChange(next: string) {
+        setSearch(next);
+        setPage(1);
+    }
+
+    function handleClearFilter() {
+        setSearch("");
+        setStatusFilter("all");
+        setSortBy("deadline");
+        setPage(1);
+    }
+
+    const hasActiveFilters =
+        debouncedSearch.trim() !== "" || statusFilter !== "all";
 
     if (checkingAuth) {
         return <p className="loading">Checking session...</p>;
@@ -95,8 +151,9 @@ function App() {
         setError(null);
 
         try {
-            const created = await createApplication(application);
-            setApplications((previous) => [...previous, created]);
+            await createApplication(application);
+            setPage(1);
+            setRefreshKey((key) => key + 1);
             return true;
         } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
@@ -117,6 +174,7 @@ function App() {
                     application.id === id ? updated : application,
                 ),
             );
+            setRefreshKey((key) => key + 1);
             return true;
         } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
@@ -137,6 +195,7 @@ function App() {
             setApplications((previous) =>
                 previous.filter((item) => item.id !== application.id),
             );
+            setRefreshKey((key) => key + 1);
             return true;
         } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
@@ -147,16 +206,6 @@ function App() {
             return false;
         }
     }
-
-    const visible = applications
-        .filter(
-            (application) =>
-                statusFilter === "all" || application.status === statusFilter,
-        )
-        .sort((a, b) => {
-            if (sortBy === "company") return a.company.localeCompare(b.company);
-            return a.deadline.localeCompare(b.deadline);
-        });
 
     return (
         <>
@@ -176,10 +225,12 @@ function App() {
                     <Filters
                         status={statusFilter}
                         sortBy={sortBy}
-                        onStatusChange={setStatusFilter}
-                        onSortChange={setSortBy}
+                        search={search}
+                        onStatusChange={handleStatusFilter}
+                        onSortChange={handleSortChange}
+                        onSearchChange={handleSearchChange}
+                        onClear={handleClearFilter}
                     />
-
 
                     {error && <p className="error" role="alert">{error}</p>}
                     {loading && (
@@ -188,19 +239,41 @@ function App() {
                         </p>
                     )}
 
-                    {!loading && !error && visible.length === 0 && (
-                        <p className="empty">
-                            {applications.length === 0
-                                ? "No applications yet. Add your first one."
-                                : "No applications match this filter."}
-                        </p>
+                    {!loading && !error && total === 0 && (
+                        <div className="empty">
+                            <p>
+                                {hasActiveFilters
+                                    ? "No applications match your search or filters."
+                                    : "No applications yet. Add your first one."}
+                            </p>
+
+                            {hasActiveFilters && (
+                                <button
+                                    type="button"
+                                    className="clear-all"
+                                    onClick={handleClearFilter}
+                                >
+                                    Clear search and filters
+                                </button>
+                            )}
+                        </div>
                     )}
 
                     {!loading && (
                         <ApplicationList
-                            applications={visible}
+                            applications={applications}
                             onStatusChange={handleStatusChange}
                             onDelete={handleDelete}
+                        />
+                    )}
+
+                    {!loading && !error && total > 0 && (
+                        <Pagination
+                            page={page}
+                            totalPages={totalPages}
+                            totalItems={total}
+                            pageSize={PAGE_SIZE}
+                            onPageChange={setPage}
                         />
                     )}
                 </section>

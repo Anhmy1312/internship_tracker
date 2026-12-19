@@ -1,11 +1,17 @@
 const express = require("express");
 const cors = require("cors");
+const { createExtractor } = require("./ai/extract");
+const { AiError } = require("./ai/provider");
+
+const { createAuthLimiters, createAiLimiter } = require("./rate-limit");
 
 const { applicationSchema,
     applicationPatchSchema,
+    applicationQuerySchema,
     registerSchema,
     loginSchema,
     parseId,
+    extractRequestSchema,
 } = require("./validation");
 
 const {
@@ -34,10 +40,24 @@ const COLUMNS = {
     notes: "notes",
 };
 
-function createApp({ query }) {
+const SORT_SQL = {
+    deadline: "deadline ASC NULLS LAST, created_at DESC, id DESC",
+    company: "company ASC, id ASC",
+    created: "created_at DESC, id DESC",
+};
+
+function createApp({ query, authLimits = {}, ai = createExtractor(), aiLimits = {}, }) {
     const app = express();
+    const authLimiters = createAuthLimiters(authLimits);
+    const aiLimiter = createAiLimiter(aiLimits);
 
     app.disable("x-powered-by");
+
+    const trustProxyHops = Number(process.env.TRUST_PROXY);
+    if (Number.isSafeInteger(trustProxyHops) && trustProxyHops > 0) {
+        app.set("trust proxy", trustProxyHops);
+    }
+
     app.use(cors({ origin: allowedOrigins }));
     app.use(express.json());
 
@@ -73,7 +93,7 @@ function createApp({ query }) {
         });
     });
 
-    app.post("/auth/register", async (req, res) => {
+    app.post("/auth/register", authLimiters.register, async (req, res) => {
         const result = registerSchema.safeParse(req.body);
 
         if (!result.success) {
@@ -106,7 +126,7 @@ function createApp({ query }) {
         return res.status(201).json({ token: signToken(user.id), user });
     });
 
-    app.post("/auth/login", async (req, res) => {
+    app.post("/auth/login", authLimiters.login, async (req, res) => {
         const result = loginSchema.safeParse(req.body);
 
         if (!result.success) {
@@ -156,18 +176,116 @@ function createApp({ query }) {
         return res.json({ user: toUser(rows[0]) });
     });
 
+    app.post("/ai/extract", requireAuth, aiLimiter, async (req, res) => {
+        const result = extractRequestSchema.safeParse(req.body);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
+
+        try {
+            const data = await ai.extract(result.data.text);
+            return res.json(data);
+        } catch (error) {
+            if (error instanceof AiError) {
+                if (error.code === "AI_TIMEOUT") {
+                    return res.status(504).json({ error: "AI provider timed out" });
+                }
+
+                if (error.code === "AI_OUTPUT_INVALID") {
+                    return res.status(422).json({ error: "AI output could not be parse" });
+                }
+
+                if (error.code === "AI_DISABLED") {
+                    return res.status(503).json({ error: "AI is not enabled" });
+                }
+
+                if (error.code === "AI_NOT_CONFIGURED") {
+                    return res.status(503).json({ error: "AI is not configured" });
+                }
+
+                console.error(error);
+                return res.status(502).json({ error: "AI provider error" });
+            }
+
+            console.error(error);
+            return res.status(500).json({ error: "Internal server error" });
+        }
+    });
+
     app.use("/applications", requireAuth);
 
     app.get("/applications", async (req, res) => {
+        const result = applicationQuerySchema.safeParse(req.query);
+
+        if (!result.success) {
+            return res.status(400).json({
+                error: "Invalid input",
+                details: result.error.issues.map((issues) => ({
+                    path: issues.path,
+                    message: issues.message,
+                })),
+            });
+        }
+
+        const { search, status, sort, page, pageSize } = result.data;
+        const conditions = ["user_id = $1"];
+        const values = [req.user.id];
+
+        if (search) {
+            values.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
+            const searchParam = values.length;
+
+            conditions.push(`(company ILIKE $${searchParam} ESCAPE '\\'
+                OR role ILIKE $${searchParam} ESCAPE '\\'
+                OR location ILIKE $${searchParam} ESCAPE '\\'
+                OR notes ILIKE $${searchParam} ESCAPE '\\')`);
+        }
+
+        if (status !== "all") {
+            values.push(status);
+            conditions.push(`status = $${values.length}`);
+        }
+
+        const where = conditions.join(" AND ");
+
+        const countResult = await query(
+            `SELECT COUNT(*)::int AS total FROM applications WHERE ${where}`,
+            values,
+        );
+
+        const total = countResult.rows[0].total;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const currentPage = Math.min(page, totalPages);
+        const offset = (currentPage - 1) * pageSize;
+
+        const listValues = [...values, pageSize, offset];
+        const limitParam = listValues.length - 1;
+        const offsetParam = listValues.length;
+
         const { rows } = await query(
             `SELECT id, company, role, jd_url, location, remote,
             deadline::text AS deadline, status, notes
-        FROM applications
-        WHERE user_id = $1
-        ORDER BY deadline ASC NULLS LAST, created_at DESC`,
-            [req.user.id],
+            FROM applications
+            WHERE ${where}
+            ORDER BY ${SORT_SQL[sort]}
+            LIMIT $${limitParam} OFFSET $${offsetParam}`,
+            listValues,
         );
-        res.json(rows.map(toApi));
+
+        return res.json({
+            items: rows.map(toApi),
+            page: currentPage,
+            pageSize,
+            total,
+            totalPages,
+        });
     });
 
     app.get("/applications/:id", async (req, res) => {

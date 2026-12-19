@@ -3,6 +3,9 @@ import type { FormEvent } from "react";
 import { STATUS_LABELS } from "../constants";
 import { STATUSES } from "../types";
 import type { ApplicationStatus, NewApplication } from "../types";
+import { extractFromJd } from "../api/ai";
+import { ApiError } from "../api/client";
+
 
 const EMPTY_FORM: NewApplication = {
     company: "",
@@ -22,6 +25,9 @@ interface ApplicationFormProps {
 export function ApplicationForm({ onCreate }: ApplicationFormProps) {
     const [form, setForm] = useState<NewApplication>(EMPTY_FORM);
     const [submitting, setSubmitting] = useState(false);
+    const [jdText, setJdText] = useState("");
+    const [extracting, setExtracting] = useState(false);
+    const [extractError, setExtractError] = useState<string | null>(null);
 
     function updateField<K extends keyof NewApplication>(
         key: K,
@@ -51,9 +57,66 @@ export function ApplicationForm({ onCreate }: ApplicationFormProps) {
         }
     }
 
+    async function handleExtract() {
+        const text = jdText.trim();
+        if (text.length < 50 || extracting) {
+            return;
+        }
+
+        setExtracting(true);
+        setExtractError(null);
+
+        try {
+            const data = await extractFromJd(text);
+
+            setForm((previous) => ({
+                ...previous,
+                company: data.company || previous.company,
+                role: data.role || previous.role,
+                location: data.location || previous.location,
+                deadline: data.deadline || previous.deadline,
+                notes: data.skills.length
+                    ? `${previous.notes ? `${previous.notes}\n` : ""}Skills: ${data.skills.join(", ")}`
+                    : previous.notes,
+            }));
+        } catch (error) {
+            setExtractError(
+                error instanceof ApiError ? error.message : "Could not extract from JD.",
+            );
+        } finally {
+            setExtracting(false);
+        }
+    }
+
     return (
         <section className="card">
             <h2>Add Application</h2>
+
+            <div className="ai-extract">
+                <label className="notes-label">
+                    Paste JD text
+                    <textarea
+                        rows={3}
+                        placeholder="Paste the job description here, then extract."
+                        value={jdText}
+                        onChange={(event) => setJdText(event.target.value)}
+                    />
+                </label>
+
+                <button
+                    type="button"
+                    onClick={handleExtract}
+                    disabled={extracting || jdText.trim().length < 50}
+                >
+                    {extracting ? "Extracting..." : "Extract from JD"}
+                </button>
+
+                {extractError && (
+                    <p className="error" role="alert">
+                        {extractError}
+                    </p>
+                )}
+            </div>
 
             <form id="application-form" onSubmit={handleSubmit}>
                 <div className="grid">

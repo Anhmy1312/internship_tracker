@@ -131,11 +131,11 @@ describe("applications", () => {
         assert.equal(aliceList.status, 200);
         assert.equal(bobList.status, 200);
 
-        assert.ok(aliceList.body.some((item) => item.company === "Alice Only Co"),);
-        assert.ok(!aliceList.body.some((item) => item.company === "Bob Only Co"),);
+        assert.ok(aliceList.body.items.some((item) => item.company === "Alice Only Co"),);
+        assert.ok(!aliceList.body.items.some((item) => item.company === "Bob Only Co"),);
 
-        assert.ok(bobList.body.some((item) => item.company === "Bob Only Co"),);
-        assert.ok(!bobList.body.some((item) => item.company === "Alice Only Co"),);
+        assert.ok(bobList.body.items.some((item) => item.company === "Bob Only Co"),);
+        assert.ok(!bobList.body.items.some((item) => item.company === "Alice Only Co"),);
     });
 
     it("B đọc đơn A trả 404", async () => {
