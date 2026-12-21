@@ -55,6 +55,15 @@ export interface ExtractedApplication {
     skills: string[];
 }
 
+export interface AssistantToolUse {
+    name: string;
+    error: boolean;
+}
+
+export interface AssistantResponse {
+    name: string;
+    tools: AssistantToolUse[];
+}
 export type NewApplication = Omit<Application, "id">;
 
 export type StatusFilter = ApplicationStatus | "all";
