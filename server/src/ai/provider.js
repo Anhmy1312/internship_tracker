@@ -18,7 +18,7 @@ function getConfig() {
     };
 }
 
-async function chatJSON({ system, user, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+async function callProvider(payload, timeoutMs = DEFAULT_TIMEOUT_MS) {
     const config = getConfig();
 
     if (!config.enabled) {
@@ -38,42 +38,36 @@ async function chatJSON({ system, user, timeoutMs = DEFAULT_TIMEOUT_MS }) {
             headers: {
                 "Content-Type": "application/json",
                 Authorization: `Bearer ${config.apiKey}`,
-
             },
+
             body: JSON.stringify({
                 model: config.model,
                 temperature: 0,
-                ...(config.jsonMode === "none"
-                    ? {}
-                    : { response_format: { type: config.jsonMode } }),
-                messages: [
-                    { role: "system", content: system },
-                    { role: "user", content: user },
-                ],
+                ...payload,
             }),
             signal: controller.signal,
         });
 
         if (!response.ok) {
             const details = await response.text().catch(() => "");
-            throw new AiError(
-                "AI_PROVIDER_ERROR",
+            throw new AiError("AI_PROVIDER_ERROR",
                 `Provider returned ${response.status}: ${details.slice(0, 200)}`,
             );
         }
 
         const data = await response.json();
-        const content = data?.choices?.[0]?.message?.content;
+        const message = data?.choices?.[0]?.message;
 
-        if (typeof content !== "string" || content.trim() === "") {
-            throw new AiError("AI_PROVIDER_ERROR", "Provider returned empty content");
+        if (!message || typeof message !== "object") {
+            throw new AiError("AI_PROVIDER_ERROR", "Provider returned no message");
         }
 
-        return content;
+        return { message, usage: data?.usage ?? null };
     } catch (error) {
         if (error.name === "AbortError") {
             throw new AiError("AI_TIMEOUT", "AI provider timed out");
         }
+
         if (error instanceof AiError) throw error;
         throw new AiError("AI_PROVIDER_ERROR", "Could not reach AI provider", {
             cause: error,
@@ -83,4 +77,48 @@ async function chatJSON({ system, user, timeoutMs = DEFAULT_TIMEOUT_MS }) {
     }
 }
 
-module.exports = { AiError, chatJSON, getConfig };
+async function chatJSON({ system, user, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+    const config = getConfig();
+
+    const { message } = await callProvider(
+        {
+            ...(config.jsonMode === "none"
+                ? {}
+                : { response_format: { type: config.jsonMode } }),
+            messages: [
+                { role: "system", content: system },
+                { role: "user", content: user },
+            ],
+        },
+        timeoutMs,
+    );
+
+
+    const content = message.content;
+
+    if (typeof content !== "string" || content.trim() === "") {
+        throw new AiError("AI_PROVIDER_ERROR", "Provider returned empty content");
+    }
+
+    return content;
+}
+
+async function chatWithTools({
+    messages,
+    tools,
+    toolChoice = "auto",
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+}) {
+    return callProvider(
+        {
+            messages,
+            ...(Array.isArray(tools) && tools.length > 0
+                ? { tools, tool_choice: toolChoice }
+                : {}
+            ),
+        },
+        timeoutMs,
+    );
+}
+
+module.exports = { AiError, chatJSON, chatWithTools, getConfig };

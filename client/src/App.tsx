@@ -24,6 +24,7 @@ import { clearToken, getToken } from "./auth/token";
 import type { User } from "./types";
 
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
+import { PrepAssistant } from "./components/PrepAssistant";
 
 const PAGE_SIZE = 5;
 
@@ -219,6 +220,7 @@ function App() {
             </header>
 
             <main className="container">
+                <PrepAssistant />
                 <ApplicationForm onCreate={handleCreate} />
 
                 <section className="card">
