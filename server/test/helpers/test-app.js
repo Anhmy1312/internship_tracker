@@ -22,7 +22,7 @@ async function createTestApp(options = {}) {
         register: { limit: 1000 },
     };
 
-    return { app: createApp({ query, authLimits, ai: options.ai, assistant: options.assistant, aiLimits: options.aiLimits, }), db, query, };
+    return { app: createApp({ query, authLimits, ai: options.ai, aiLimits: options.aiLimits, }), db };
 }
 
 module.exports = { createTestApp };

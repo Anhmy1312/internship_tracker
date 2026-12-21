@@ -36,10 +36,6 @@ const extractRequestSchema = z.object({
     text: z.string().trim().min(50).max(8000),
 });
 
-const assistantRequestSchema = z.object({
-    message: z.string().trim().min(2).max(1000),
-});
-
 const registerSchema = z.object({
     email: z.email(),
     password: z.string().min(8).max(72),
@@ -58,12 +54,10 @@ function parseId(value) {
 }
 
 module.exports = {
-    APPLICATION_STATUSES,
     applicationSchema,
     applicationPatchSchema,
     applicationQuerySchema,
     extractRequestSchema,
-    assistantRequestSchema,
     registerSchema,
     loginSchema,
     parseId

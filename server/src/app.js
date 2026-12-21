@@ -1,10 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const { createExtractor } = require("./ai/extract");
-const { createAssistant } = require("./ai/assistant");
 const { AiError } = require("./ai/provider");
-
-
 
 const { createAuthLimiters, createAiLimiter } = require("./rate-limit");
 
@@ -15,7 +12,6 @@ const { applicationSchema,
     loginSchema,
     parseId,
     extractRequestSchema,
-    assistantRequestSchema,
 } = require("./validation");
 
 const {
@@ -50,44 +46,7 @@ const SORT_SQL = {
     created: "created_at DESC, id DESC",
 };
 
-function sendAiError(res, error) {
-    if (error instanceof AiError) {
-        if (error.code === "AI_TIMEOUT") {
-            return res.status(504).json({ error: "AI provider timed out" });
-        }
-
-        if (error.code === "AI_OUTPUT_INVALID") {
-            return res.status(422).json({ error: "AI output could not be parsed" });
-        }
-
-        if (error.code === "AI_STEP_LIMIT") {
-            return res.status(422).json({ error: "AI could not complete the request" });
-        }
-
-        if (error.code === "AI_DISABLED") {
-            return res.status(503).json({ error: "AI is not enabled" });
-        }
-
-        if (error.code === "AI_NOT_CONFIGURED") {
-            return res.status(503).json({ error: "AI is not configured" });
-        }
-
-        console.error(error);
-        return res.status(502).json({ error: "AI provider error" });
-    }
-
-    console.error(error);
-    return res.status(500).json({ error: "Internal server error" });
-}
-
-function createApp({
-    query,
-    authLimits = {},
-    ai = createExtractor(),
-    assistant = createAssistant({ query }),
-    aiLimits = {},
-}) {
-
+function createApp({ query, authLimits = {}, ai = createExtractor(), aiLimits = {}, }) {
     const app = express();
     const authLimiters = createAuthLimiters(authLimits);
     const aiLimiter = createAiLimiter(aiLimits);
@@ -234,31 +193,29 @@ function createApp({
             const data = await ai.extract(result.data.text);
             return res.json(data);
         } catch (error) {
-            return sendAiError(res, error);
-        }
-    });
+            if (error instanceof AiError) {
+                if (error.code === "AI_TIMEOUT") {
+                    return res.status(504).json({ error: "AI provider timed out" });
+                }
 
-    app.post("/ai/assistant", requireAuth, aiLimiter, async (req, res) => {
-        const result = assistantRequestSchema.safeParse(req.body);
+                if (error.code === "AI_OUTPUT_INVALID") {
+                    return res.status(422).json({ error: "AI output could not be parse" });
+                }
 
-        if (!result.success) {
-            return res.status(400).json({
-                error: "Invalid input",
-                details: result.error.issues.map((issue) => ({
-                    path: issue.path,
-                    message: issue.message,
-                })),
-            });
-        }
+                if (error.code === "AI_DISABLED") {
+                    return res.status(503).json({ error: "AI is not enabled" });
+                }
 
-        try {
-            const data = await assistant.ask({
-                userId: req.user.id,
-                message: result.data.message,
-            });
-            return res.json(data);
-        } catch (error) {
-            return sendAiError(res, error);
+                if (error.code === "AI_NOT_CONFIGURED") {
+                    return res.status(503).json({ error: "AI is not configured" });
+                }
+
+                console.error(error);
+                return res.status(502).json({ error: "AI provider error" });
+            }
+
+            console.error(error);
+            return res.status(500).json({ error: "Internal server error" });
         }
     });
 
