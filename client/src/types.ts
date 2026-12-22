@@ -61,7 +61,7 @@ export interface AssistantToolUse {
 }
 
 export interface AssistantResponse {
-    name: string;
+    answer: string;
     tools: AssistantToolUse[];
 }
 export type NewApplication = Omit<Application, "id">;

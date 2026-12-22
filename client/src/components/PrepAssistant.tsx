@@ -8,14 +8,14 @@ const SUGGESTIONS = [
     "What do I need to submit this week?",
     "Which applications are still in wishlist?",
     "Do I have any interviews coming up?",
-]
+];
 
 export function PrepAssistant() {
     const [question, setQuestion] = useState("");
     const [asking, setAsking] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [result, setResult] = useState<AssistantResponse | null>(null);
-    const [askedQuestion, setaskedQuestion] = useState("");
+    const [askedQuestion, setAskedQuestion] = useState("");
 
     async function ask(text: string) {
         const message = text.trim();
@@ -23,7 +23,7 @@ export function PrepAssistant() {
 
         setAsking(true);
         setError(null);
-        setaskedQuestion(message);
+        setAskedQuestion(message);
 
         try {
             const data = await askAssistant(message);
@@ -52,7 +52,7 @@ export function PrepAssistant() {
         <section className="card">
             <h2>Prep Assistant</h2>
             <p className="assistant-hint">
-                Ask about your own applications. It only reads your traker data.
+                Ask about your own applications. It only reads your tracker data.
             </p>
 
             <form className="assistant-form" onSubmit={handleSubmit}>
@@ -89,9 +89,9 @@ export function PrepAssistant() {
             )}
 
             {result && (
-                <div className="assistant-anwer" aria-live="polite">
+                <div className="assistant-answer" aria-live="polite">
                     <p className="assistant-question">{askedQuestion}</p>
-                    <p className="assistant-text">{result.name}</p>
+                    <p className="assistant-text">{result.answer}</p>
                     {result.tools.length > 0 && (
                         <p className="assistant-meta">
                             Read from your tracker:{" "}
