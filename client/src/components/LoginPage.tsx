@@ -52,6 +52,9 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
     return (
         <main className="container">
             <section className="card login-card">
+                <a className="back-link" href="#/">
+                    Back to home
+                </a>
                 <h2>{mode === "login" ? "Sign in" : "Create account"}</h2>
 
                 <form onSubmit={handleSubmit}>

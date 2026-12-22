@@ -25,11 +25,13 @@ import type { User } from "./types";
 
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { PrepAssistant } from "./components/PrepAssistant";
+import { LandingPage } from "./components/LandingPage";
 
 const PAGE_SIZE = 5;
 
 function App() {
     const [user, setUser] = useState<User | null>(null);
+    const [route, setRoute] = useState<string>(() => window.location.hash);
     const [checkingAuth, setCheckingAuth] = useState<boolean>(() => Boolean(getToken()));
     const [applications, setApplications] = useState<Application[]>([]);
     const [loading, setLoading] = useState(true);
@@ -42,6 +44,15 @@ function App() {
     const [totalPages, setTotalPages] = useState(1);
     const [refreshKey, setRefreshKey] = useState(0);
     const debouncedSearch = useDebouncedValue(search, 300);
+
+    useEffect(() => {
+        function handleHashChange() {
+            setRoute(window.location.hash);
+        }
+
+        window.addEventListener("hashchange", handleHashChange);
+        return () => window.removeEventListener("hashchange", handleHashChange);
+    }, []);
 
     useEffect(() => {
         if (!getToken()) {
@@ -107,12 +118,26 @@ function App() {
         return () => controller.abort();
     }, [user, debouncedSearch, statusFilter, sortBy, page, refreshKey]);
 
+    function navigate(hash: string) {
+        if (window.location.hash === hash) {
+            setRoute(hash);
+        } else {
+            window.location.hash = hash;
+        }
+    }
+
+    function handleAuthenticated(nextUser: User) {
+        setUser(nextUser);
+        navigate("#/");
+    }
+
     function handleLogout() {
         clearToken();
         setUser(null);
         setApplications([]);
         setTotal(0);
         setTotalPages(1);
+        navigate("#/");
     }
 
     function handleStatusFilter(next: StatusFilter) {
@@ -145,7 +170,11 @@ function App() {
     }
 
     if (!user) {
-        return <LoginPage onAuthenticated={setUser} />;
+        if (route === "#/login") {
+            return <LoginPage onAuthenticated={handleAuthenticated} />;
+        }
+
+        return <LandingPage onSignIn={() => navigate("#/login")} />;
     }
 
     async function handleCreate(application: NewApplication): Promise<boolean> {
